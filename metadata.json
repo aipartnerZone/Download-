@@ -1,0 +1,6 @@
+{
+  "name": "Download Zone",
+  "description": "A futuristic native Android video download manager and personal media library for authorized and user-owned videos.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
