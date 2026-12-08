@@ -64,7 +64,7 @@ class MainActivity : ComponentActivity() {
 
     private fun handleShareIntent(intent: Intent?) {
         if (intent?.action == Intent.ACTION_SEND && intent.type == "text/plain") {
-            val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT)
+            val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT)?.trim()?.take(2048)
             if (!sharedText.isNullOrBlank()) {
                 viewModel.handleIncomingSharedText(sharedText)
             }

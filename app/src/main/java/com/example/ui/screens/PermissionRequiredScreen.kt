@@ -1,11 +1,6 @@
 package com.example.ui.screens
 
-import android.Manifest
-import android.os.Build
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,7 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.IosShare
-import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -48,9 +43,9 @@ import com.example.ui.theme.LocalExtendedColors
 import com.example.ui.theme.NeonCyan
 
 /**
- * Matches Screen 4 ("Permission Required") from the reference mockup while adhering strictly
- * to Google Play least-privilege policies (requests only optional POST_NOTIFICATIONS on Android 13+;
- * uses zero-permission Scoped Local Storage & Android Share Sheet instead of restricted permissions).
+ * Transparent permission overview screen adhering strictly to Google Play least-privilege policy:
+ * Download Zone requests ZERO dangerous runtime permissions, using Android Scoped Storage
+ * (MediaStore.Downloads) and official Share Intents instead.
  */
 @Composable
 fun PermissionRequiredScreen(
@@ -59,12 +54,6 @@ fun PermissionRequiredScreen(
     onDismiss: () -> Unit
 ) {
     val ext = LocalExtendedColors.current
-
-    val notificationPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        onPermissionsApproved(granted)
-    }
 
     Box(
         modifier = Modifier
@@ -80,7 +69,6 @@ fun PermissionRequiredScreen(
                 .padding(horizontal = 24.dp, vertical = 14.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Top-right close X button matching mockup
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End
@@ -100,13 +88,12 @@ fun PermissionRequiredScreen(
 
             Spacer(Modifier.height(6.dp))
 
-            // Glowing Orbital Checkmark Shield centerpiece
             OrbitalShieldHero(size = 152.dp)
 
             Spacer(Modifier.height(18.dp))
 
             Text(
-                text = "Permission Required",
+                text = "Privacy & Permissions",
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onBackground,
@@ -117,9 +104,9 @@ fun PermissionRequiredScreen(
 
             Text(
                 text = if (!platformName.isNullOrBlank()) {
-                    "To download authorized videos from $platformName, please allow necessary permission."
+                    "Download Zone connects with $platformName safely without requesting sensitive device permissions."
                 } else {
-                    "To download videos from other apps, please allow necessary permission."
+                    "Download Zone uses zero dangerous permissions to protect your privacy and security."
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -128,7 +115,6 @@ fun PermissionRequiredScreen(
 
             Spacer(Modifier.height(24.dp))
 
-            // Dark glowing permission breakdown card matching Screen 4
             Surface(
                 shape = RoundedCornerShape(22.dp),
                 color = MaterialTheme.colorScheme.surface.copy(alpha = if (ext.isDark) 0.88f else 1f),
@@ -152,20 +138,20 @@ fun PermissionRequiredScreen(
                     PermissionItemRow(
                         icon = Icons.Rounded.Folder,
                         iconTint = Color(0xFF29B6F6),
-                        title = "Storage Access",
-                        subtitle = "(Save Downloads in Local Vault)"
-                    )
-                    PermissionItemRow(
-                        icon = Icons.Rounded.Notifications,
-                        iconTint = MaterialTheme.colorScheme.onSurface,
-                        title = "Notification",
-                        subtitle = "(Download Alerts)"
+                        title = "Scoped Downloads Storage",
+                        subtitle = "(Saves to Downloads/DownloadZone without storage permission)"
                     )
                     PermissionItemRow(
                         icon = Icons.Rounded.IosShare,
                         iconTint = MaterialTheme.colorScheme.onSurface,
-                        title = "Quick Share Access",
-                        subtitle = "(Receive Shared Links Instantly)"
+                        title = "Official Android Share Sheet",
+                        subtitle = "(Receives only links you explicitly share)"
+                    )
+                    PermissionItemRow(
+                        icon = Icons.Rounded.VerifiedUser,
+                        iconTint = ext.success,
+                        title = "No Sensitive Permissions",
+                        subtitle = "(Never asks for Contacts, Camera, Location, or All Files)"
                     )
                 }
             }
@@ -173,14 +159,8 @@ fun PermissionRequiredScreen(
             Spacer(Modifier.height(28.dp))
 
             NeonPillButton(
-                text = "Allow Permission",
-                onClick = {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                    } else {
-                        onPermissionsApproved(true)
-                    }
-                },
+                text = "Confirm & Continue",
+                onClick = { onPermissionsApproved(false) },
                 modifier = Modifier.fillMaxWidth(),
                 tag = "allow_permission_button"
             )

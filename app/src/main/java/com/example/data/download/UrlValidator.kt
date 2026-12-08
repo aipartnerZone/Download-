@@ -65,6 +65,12 @@ object UrlValidator {
             ?.takeIf { it.isNotBlank() && it.contains(".") }
             ?: return UrlValidationResult.Invalid("Missing or invalid domain name in the video URL.")
 
+        if (isPrivateOrLocalHost(host)) {
+            return UrlValidationResult.Invalid(
+                "Local or private network addresses are blocked for security. Use a public HTTPS video URL."
+            )
+        }
+
         val rawPath = uri.rawPath.orEmpty()
         val lastSegment = rawPath.substringAfterLast('/', "")
         val decodedSegment = decodeSegment(lastSegment)
@@ -190,23 +196,60 @@ object UrlValidator {
     }
 
     /**
+     * Blocks loopback, link-local metadata, and private LAN hosts from user-supplied URLs.
+     */
+    fun isPrivateOrLocalHost(host: String): Boolean {
+        val h = host.lowercase(Locale.US).trim('[', ']')
+        if (h == "localhost" || h.endsWith(".localhost") || h.endsWith(".local") || h == "::1" || h == "0.0.0.0") {
+            return true
+        }
+        val ipv4Match = Regex("""^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$""").matchEntire(h)
+        if (ipv4Match != null) {
+            val octets = ipv4Match.groupValues.drop(1).mapNotNull { it.toIntOrNull() }
+            if (octets.size == 4 && octets.all { it in 0..255 }) {
+                val (a, b, _, _) = octets
+                if (a == 0 || a == 10 || a == 127) return true
+                if (a == 169 && b == 254) return true
+                if (a == 172 && b in 16..31) return true
+                if (a == 192 && b == 168) return true
+                if (a == 100 && b in 64..127) return true
+            }
+        }
+        if (h.startsWith("fc") || h.startsWith("fd") || h.startsWith("fe80:")) return true
+        return false
+    }
+
+    /**
+     * Verifies [target] stays strictly inside [baseDir] after canonicalization (blocks path traversal).
+     */
+    fun isConfinedInside(baseDir: File, target: File): Boolean {
+        return runCatching {
+            val baseCanonical = baseDir.canonicalPath
+            val targetCanonical = target.canonicalPath
+            targetCanonical.startsWith(baseCanonical + File.separator)
+        }.getOrDefault(false)
+    }
+
+    /**
      * Keeps the original filename when available (e.g., `flower.mp4`), only adding ` (2)`, ` (3)`
-     * if a file with that exact name already exists in [directory].
+     * if a file with that exact name already exists in [directory], with strict directory confinement.
      */
     fun resolveUniqueFile(directory: File, preferredFileName: String): File {
         val safeName = sanitizeOriginalFileName(preferredFileName, "mp4")
         val initial = File(directory, safeName)
-        if (!initial.exists()) return initial
+        if (!initial.exists() && isConfinedInside(directory, initial)) return initial
 
         val base = safeName.substringBeforeLast('.')
         val ext = safeName.substringAfterLast('.', "mp4")
         var counter = 2
         while (counter < 10_000) {
             val candidate = File(directory, "$base ($counter).$ext")
-            if (!candidate.exists()) return candidate
+            if (!candidate.exists() && isConfinedInside(directory, candidate)) return candidate
             counter++
         }
-        return File(directory, "${base}_${System.currentTimeMillis()}.$ext")
+        val fallback = File(directory, "download_zone_${System.currentTimeMillis()}.$ext")
+        require(isConfinedInside(directory, fallback)) { "Resolved file path escaped target directory." }
+        return fallback
     }
 
     fun sanitizeFileName(title: String, extension: String, uniqueId: Long): String {

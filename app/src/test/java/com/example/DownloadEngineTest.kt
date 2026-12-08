@@ -87,14 +87,40 @@ class DownloadEngineTest {
     }
 
     @Test
-    fun resolveUniqueFile_preservesOriginalFilenameAndAvoidsOverwrite() {
+    fun urlValidator_blocksPrivateAndLoopbackHosts() {
+        assertTrue(
+            UrlValidator.validate("https://127.0.0.1/video.mp4") is UrlValidationResult.Invalid
+        )
+        assertTrue(
+            UrlValidator.validate("https://localhost/video.mp4") is UrlValidationResult.Invalid
+        )
+        assertTrue(
+            UrlValidator.validate("https://192.168.1.10/video.mp4") is UrlValidationResult.Invalid
+        )
+        assertTrue(
+            UrlValidator.validate("https://169.254.169.254/latest/meta-data/video.mp4") is UrlValidationResult.Invalid
+        )
+        assertTrue(
+            UrlValidator.validate("https://10.0.0.5/video.mp4") is UrlValidationResult.Invalid
+        )
+    }
+
+    @Test
+    fun resolveUniqueFile_preservesOriginalFilenameAndBlocksPathTraversal() {
         val dir = tempFolder.newFolder("downloads")
         val first = UrlValidator.resolveUniqueFile(dir, "flower.mp4")
         assertEquals("flower.mp4", first.name)
+        assertTrue(UrlValidator.isConfinedInside(dir, first))
         first.writeBytes(byteArrayOf(1, 2, 3))
 
         val second = UrlValidator.resolveUniqueFile(dir, "flower.mp4")
         assertEquals("flower (2).mp4", second.name)
+        assertTrue(UrlValidator.isConfinedInside(dir, second))
+
+        // Attempt path traversal via filename
+        val traversal = UrlValidator.resolveUniqueFile(dir, "../../etc/passwd.mp4")
+        assertTrue("Traversal path must stay confined inside downloads dir", UrlValidator.isConfinedInside(dir, traversal))
+        assertEquals("passwd.mp4", traversal.name)
     }
 
     @Test

@@ -19,7 +19,7 @@ private val Context.settingsDataStore: DataStore<Preferences> by preferencesData
 data class UserPreferences(
     val themeMode: ThemeMode = ThemeMode.DARK,
     val preferredQuality: VideoQuality = VideoQuality.ORIGINAL,
-    val autoDownload: Boolean = true,
+    val autoDownload: Boolean = false,
     val wifiOnlyDownloads: Boolean = false,
     val autoGenerateThumbnails: Boolean = true,
     val notificationsAllowed: Boolean = false,
@@ -46,7 +46,7 @@ class PreferencesRepository(private val context: Context) {
             preferredQuality = prefs[Keys.PREFERRED_QUALITY]
                 ?.let { runCatching { VideoQuality.valueOf(it) }.getOrNull() }
                 ?: VideoQuality.ORIGINAL,
-            autoDownload = prefs[Keys.AUTO_DOWNLOAD] ?: true,
+            autoDownload = prefs[Keys.AUTO_DOWNLOAD] ?: false,
             wifiOnlyDownloads = prefs[Keys.WIFI_ONLY] ?: false,
             autoGenerateThumbnails = prefs[Keys.AUTO_THUMBNAILS] ?: true,
             notificationsAllowed = prefs[Keys.NOTIFICATIONS_ALLOWED] ?: false,

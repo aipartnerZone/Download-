@@ -171,6 +171,16 @@ class DirectStreamTransfer(
             val rawContentType = response.header("Content-Type").orEmpty().lowercase(Locale.US)
             val cleanMime = rawContentType.substringBefore(';').trim()
             val effectiveUrl = response.request.url.toString()
+
+            // Block any redirect downgrade from secure HTTPS to cleartext HTTP
+            if (sourceUrl.startsWith("https://", ignoreCase = true) &&
+                !effectiveUrl.startsWith("https://", ignoreCase = true)
+            ) {
+                return AttemptOutcome.Finished(
+                    StreamTransferResult.Failed("Blocked insecure redirect to non-HTTPS destination.")
+                )
+            }
+
             if (!DirectVideoInspector.isPermittedVideoMime(cleanMime, effectiveUrl)) {
                 return AttemptOutcome.Finished(
                     StreamTransferResult.Failed(
@@ -215,8 +225,17 @@ class DirectStreamTransfer(
                 fallbackFileName = preferredFileName,
                 mimeType = cleanMime
             )
-            val finalFile = existingTargetFile ?: UrlValidator.resolveUniqueFile(downloadsDir, resolvedFileName)
+            val finalFile = existingTargetFile
+                ?.takeIf { UrlValidator.isConfinedInside(downloadsDir, it) }
+                ?: UrlValidator.resolveUniqueFile(downloadsDir, resolvedFileName)
             val partFile = File(finalFile.parentFile, "${finalFile.name}.part")
+            if (!UrlValidator.isConfinedInside(downloadsDir, finalFile) ||
+                !UrlValidator.isConfinedInside(downloadsDir, partFile)
+            ) {
+                return AttemptOutcome.Finished(
+                    StreamTransferResult.Failed("Blocked unsafe storage destination path.")
+                )
+            }
             val effectiveMime = if (cleanMime.startsWith("video/")) {
                 cleanMime
             } else {
@@ -273,6 +292,16 @@ class DirectStreamTransfer(
                         output.write(buffer, 0, read)
                         downloadedBytes += read
                         bytesInWindow += read
+
+                        if (downloadedBytes > MAX_DOWNLOAD_SIZE_BYTES) {
+                            output.close()
+                            partFile.delete()
+                            return AttemptOutcome.Finished(
+                                StreamTransferResult.Failed(
+                                    "Download exceeded maximum safe file size limit (${ShareUtils.formatBytes(MAX_DOWNLOAD_SIZE_BYTES)})."
+                                )
+                            )
+                        }
 
                         val nowNs = System.nanoTime()
                         val elapsedMs = (nowNs - lastUpdateNs) / 1_000_000L
@@ -345,5 +374,6 @@ class DirectStreamTransfer(
 
     companion object {
         private const val MIN_FREE_SPACE_BUFFER_BYTES = 5L * 1024L * 1024L
+        private const val MAX_DOWNLOAD_SIZE_BYTES = 2L * 1024L * 1024L * 1024L // 2 GB safety cap
     }
 }

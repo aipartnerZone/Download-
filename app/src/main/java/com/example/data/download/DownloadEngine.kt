@@ -58,7 +58,7 @@ class DownloadEngine(
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .followRedirects(true)
-        .followSslRedirects(true)
+        .followSslRedirects(false)
         .build()
 
     private val inspector = DirectVideoInspector(client)
@@ -227,8 +227,16 @@ class DownloadEngine(
         val existing = downloadDao.getById(downloadId)
         if (existing != null) {
             deletePartialFiles(existing)
+            val downloadsDir = getDownloadsDirectory()
+            val thumbsDir = getThumbnailsDirectory()
+            val previewDir = getPreviewCacheDirectory()
             existing.localFilePath?.let { path ->
-                runCatching { File(path).takeIf { it.exists() }?.delete() }
+                runCatching {
+                    val file = File(path)
+                    if (UrlValidator.isConfinedInside(downloadsDir, file) && file.exists()) {
+                        file.delete()
+                    }
+                }
             }
             existing.mediaStoreUri?.let { uriStr ->
                 runCatching {
@@ -236,7 +244,14 @@ class DownloadEngine(
                 }
             }
             existing.thumbnailPath?.let { path ->
-                runCatching { File(path).takeIf { it.exists() }?.delete() }
+                runCatching {
+                    val thumb = File(path)
+                    val isManagedThumb = UrlValidator.isConfinedInside(thumbsDir, thumb) ||
+                        UrlValidator.isConfinedInside(previewDir, thumb)
+                    if (isManagedThumb && thumb.exists()) {
+                        thumb.delete()
+                    }
+                }
             }
         }
         downloadDao.deleteById(downloadId)
