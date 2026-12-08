@@ -1,4 +1,4 @@
-name: Build Download Zone APK
+name: Build Download Zone APK & Release AAB
 
 on:
   push:
@@ -19,7 +19,49 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - name: Prepare debug keystore
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 9.3.1
+
+      - name: Check if Release signing secrets are configured
+        id: check_release
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "has_release=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_release=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Decode Release Keystore & Build Signed Release APK + AAB
+        if: steps.check_release.outputs.has_release == 'true'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 -d > "$KEYSTORE_PATH"
+          gradle :app:assembleRelease :app:bundleRelease
+          cp app/build/outputs/apk/release/app-release.apk DownloadZone-release.apk
+          cp app/build/outputs/bundle/release/app-release.aab DownloadZone-release.aab
+
+      - name: Upload Signed Release APK & Play Store AAB
+        if: steps.check_release.outputs.has_release == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: DownloadZone-Release-APK-and-AAB
+          path: |
+            DownloadZone-release.apk
+            DownloadZone-release.aab
+          if-no-files-found: error
+
+      - name: Prepare debug keystore (fallback when release secrets are not set)
+        if: steps.check_release.outputs.has_release != 'true'
         run: |
           if [ ! -f debug.keystore ] && [ -f debug.keystore.base64 ]; then
             base64 -d debug.keystore.base64 > debug.keystore
@@ -29,20 +71,16 @@ jobs:
               -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
           fi
 
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: 9.3.1
-
       - name: Build Debug APK
-        run: gradle :app:assembleDebug
+        if: steps.check_release.outputs.has_release != 'true'
+        run: |
+          gradle :app:assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk DownloadZone-debug.apk
 
-      - name: Rename APK for easy install
-        run: cp app/build/outputs/apk/debug/app-debug.apk DownloadZone-debug.apk
-
-      - name: Upload Download Zone APK
+      - name: Upload Debug APK
+        if: steps.check_release.outputs.has_release != 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: DownloadZone-APK
+          name: DownloadZone-Debug-APK
           path: DownloadZone-debug.apk
           if-no-files-found: error

@@ -42,11 +42,12 @@ class DirectVideoInspector(
                 .url(validation.resolvedUrl)
                 .head()
                 .header("User-Agent", USER_AGENT)
+                .header("Accept", "video/*,*/*;q=0.8")
                 .build()
 
             client.newCall(headRequest).execute().use { headResp ->
                 val code = headResp.code
-                if (code == 405 || code == 501) {
+                if (code == 400 || code == 403 || code == 405 || code == 501) {
                     return inspectWithRangeGet(validation, destinationLabel)
                 }
                 val error = mapHttpError(code)
@@ -84,6 +85,7 @@ class DirectVideoInspector(
             .url(validation.resolvedUrl)
             .get()
             .header("User-Agent", USER_AGENT)
+            .header("Accept", "video/*,*/*;q=0.8")
             .header("Range", "bytes=0-0")
             .build()
 

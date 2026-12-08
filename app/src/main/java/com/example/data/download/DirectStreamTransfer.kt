@@ -153,6 +153,7 @@ class DirectStreamTransfer(
         val requestBuilder = Request.Builder()
             .url(sourceUrl)
             .header("User-Agent", DirectVideoInspector.USER_AGENT)
+            .header("Accept", "video/*,*/*;q=0.8")
         if (existingOffset > 0L) {
             requestBuilder.header("Range", "bytes=$existingOffset-")
         }

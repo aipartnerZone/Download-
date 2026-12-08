@@ -67,6 +67,43 @@ class DownloadEngineTest {
     }
 
     @Test
+    fun urlValidator_normalizesBareUrlsSpacesAndCloudDirectLinks() {
+        val bare = UrlValidator.validate("interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4")
+        assertTrue("Expected bare direct URL to auto-prepend https://", bare is UrlValidationResult.Valid)
+        assertEquals(
+            "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4",
+            (bare as UrlValidationResult.Valid).resolvedUrl
+        )
+
+        val spaced = UrlValidator.validate("https://example.com/videos/my holiday clip.mp4")
+        assertTrue("Expected URL with spaces to encode spaces cleanly", spaced is UrlValidationResult.Valid)
+        assertEquals(
+            "https://example.com/videos/my%20holiday%20clip.mp4",
+            (spaced as UrlValidationResult.Valid).resolvedUrl
+        )
+        assertEquals("my holiday clip.mp4", spaced.originalFileName)
+
+        val gdrive = UrlValidator.validate("https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQr/view?usp=sharing")
+        assertTrue(gdrive is UrlValidationResult.Valid)
+        assertEquals(
+            "https://drive.google.com/uc?export=download&id=1AbCdEfGhIjKlMnOpQr",
+            (gdrive as UrlValidationResult.Valid).resolvedUrl
+        )
+
+        val dropbox = UrlValidator.validate("https://www.dropbox.com/s/xyz123/demo.mp4?dl=0")
+        assertTrue(dropbox is UrlValidationResult.Valid)
+        assertEquals(
+            "https://www.dropbox.com/s/xyz123/demo.mp4?dl=1",
+            (dropbox as UrlValidationResult.Valid).resolvedUrl
+        )
+
+        val onedrive = UrlValidator.validate("https://onedrive.live.com/download?resid=ABC123")
+        assertTrue(onedrive is UrlValidationResult.Valid)
+        assertTrue((onedrive as UrlValidationResult.Valid).resolvedUrl.contains("download=1"))
+        assertEquals("OneDrive", onedrive.platformName)
+    }
+
+    @Test
     fun urlValidator_rejectsInsecureHttpNonVideoAndDrmManifests() {
         assertTrue(UrlValidator.validate("") is UrlValidationResult.Invalid)
         assertTrue(
@@ -103,6 +140,17 @@ class DownloadEngineTest {
         assertTrue(
             UrlValidator.validate("https://10.0.0.5/video.mp4") is UrlValidationResult.Invalid
         )
+    }
+
+    @Test
+    fun urlValidator_explainsRestrictedWebpagePlatformsClearly() {
+        val yt = UrlValidator.validate("https://www.youtube.com/watch?v=dQw4w9WgXcQ")
+        assertTrue(yt is UrlValidationResult.Invalid)
+        assertTrue((yt as UrlValidationResult.Invalid).reason.contains("YouTube"))
+
+        val ig = UrlValidator.validate("https://www.instagram.com/reel/abc123/")
+        assertTrue(ig is UrlValidationResult.Invalid)
+        assertTrue((ig as UrlValidationResult.Invalid).reason.contains("Instagram"))
     }
 
     @Test

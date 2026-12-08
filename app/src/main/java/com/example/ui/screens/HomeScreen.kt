@@ -79,6 +79,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.download.ShareUtils
+import com.example.data.download.UrlValidator
 import com.example.data.local.ConnectedPlatformEntity
 import com.example.data.local.DownloadEntity
 import com.example.data.model.SampleVideoSource
@@ -124,7 +125,8 @@ fun HomeScreen(
     onNavigateToDownloads: () -> Unit,
     onNavigateToSettings: () -> Unit,
     onOpenVideo: (DownloadEntity) -> Unit,
-    onShareVideo: (DownloadEntity) -> Unit
+    onShareVideo: (DownloadEntity) -> Unit,
+    onClipboardEmpty: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val ext = LocalExtendedColors.current
@@ -352,7 +354,10 @@ fun HomeScreen(
                                 onClick = {
                                     val clip = ShareUtils.readClipboardText(context)
                                     if (!clip.isNullOrBlank()) {
-                                        onLinkChanged(clip)
+                                        val cleaned = UrlValidator.extractUrlFromSharedText(clip) ?: clip.trim()
+                                        onLinkChanged(cleaned)
+                                    } else {
+                                        onClipboardEmpty()
                                     }
                                 },
                                 modifier = Modifier.testTag("paste_clipboard_button")

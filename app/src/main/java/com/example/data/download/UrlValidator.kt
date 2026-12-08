@@ -29,6 +29,17 @@ object UrlValidator {
         "zip", "rar", "7z", "tar", "gz", "apk", "exe", "dmg",
         "txt", "json", "xml", "csv", "js", "css"
     )
+    private val restrictedWebpageHosts = mapOf(
+        "youtube.com" to "YouTube",
+        "youtu.be" to "YouTube",
+        "instagram.com" to "Instagram",
+        "instagr.am" to "Instagram",
+        "tiktok.com" to "TikTok",
+        "facebook.com" to "Facebook",
+        "fb.watch" to "Facebook",
+        "netflix.com" to "Netflix",
+        "primevideo.com" to "Prime Video"
+    )
 
     /**
      * Extracts the first HTTPS or HTTP URL from arbitrary shared text (e.g. Android Share Intent).
@@ -45,9 +56,29 @@ object UrlValidator {
             return UrlValidationResult.Invalid("Paste a direct HTTPS MP4 video link first.")
         }
 
-        val extracted = extractUrlFromSharedText(trimmed) ?: trimmed
-        val uri = runCatching { URI(extracted) }.getOrNull()
-            ?: return UrlValidationResult.Invalid("Invalid URL format. Check for spaces or broken characters.")
+        val isDirectUrlWithSpaces = !trimmed.contains('\n') &&
+            !trimmed.contains('\r') &&
+            videoExtensions.any { ext ->
+                trimmed.substringBefore('?').substringBefore('#')
+                    .lowercase(Locale.US).endsWith(".$ext")
+            }
+        val extractedRaw = if (isDirectUrlWithSpaces) {
+            trimmed
+        } else {
+            extractUrlFromSharedText(trimmed) ?: trimmed
+        }
+        val withScheme = if (!extractedRaw.contains("://") &&
+            extractedRaw.contains(".") &&
+            !extractedRaw.startsWith("/")
+        ) {
+            "https://$extractedRaw"
+        } else {
+            extractedRaw
+        }
+        val normalizedInput = withScheme.replace(" ", "%20")
+
+        val uri = runCatching { URI(normalizedInput) }.getOrNull()
+            ?: return UrlValidationResult.Invalid("Invalid URL format. Check for broken characters.")
 
         val scheme = uri.scheme?.lowercase(Locale.US)
         if (scheme == "http") {
@@ -71,6 +102,15 @@ object UrlValidator {
             )
         }
 
+        val restrictedPlatform = restrictedWebpageHosts.entries
+            .firstOrNull { (domain, _) -> host == domain || host.endsWith(".$domain") }
+            ?.value
+        if (restrictedPlatform != null) {
+            return UrlValidationResult.Invalid(
+                "$restrictedPlatform webpage links cannot be downloaded due to platform restrictions and Google Play policy. Paste a direct HTTPS video file link (.mp4, .webm, .mov) or an authorized Dropbox, Google Drive, Wikimedia, or Archive.org link."
+            )
+        }
+
         val rawPath = uri.rawPath.orEmpty()
         val lastSegment = rawPath.substringAfterLast('/', "")
         val decodedSegment = decodeSegment(lastSegment)
@@ -88,7 +128,7 @@ object UrlValidator {
             )
         }
 
-        val resolvedUrl = normalizeAuthorizedDirectUrl(extracted, host, uri)
+        val resolvedUrl = normalizeAuthorizedDirectUrl(normalizedInput, host, uri)
         val platform = detectPlatform(host)
         val finalExt = if (ext in videoExtensions) ext else "mp4"
         val originalFileName = if (decodedSegment.isNotBlank() && !decodedSegment.equals("uc", ignoreCase = true)) {
@@ -99,7 +139,7 @@ object UrlValidator {
         val title = buildReadableTitle(originalFileName, host, platform)
 
         return UrlValidationResult.Valid(
-            originalUrl = extracted,
+            originalUrl = normalizedInput,
             resolvedUrl = resolvedUrl,
             platformName = platform,
             suggestedTitle = title,
@@ -128,6 +168,12 @@ object UrlValidator {
                 return "https://drive.google.com/uc?export=download&id=$id"
             }
         }
+
+        // OneDrive shared file link -> direct download query parameter
+        if (host.endsWith("onedrive.live.com") && !url.contains("download=1")) {
+            val separator = if (url.contains("?")) "&" else "?"
+            return "${url}${separator}download=1"
+        }
         return url
     }
 
@@ -145,6 +191,7 @@ object UrlValidator {
             h.contains("mdn.mozilla.net") || h.contains("mozilla.net") -> "MDN Open Media"
             h.contains("drive.google.com") -> "Google Drive"
             h.contains("dropbox.com") || h.contains("dropboxusercontent.com") -> "Dropbox"
+            h.contains("onedrive.live.com") -> "OneDrive"
             h.contains("vimeo.com") || h.contains("vimeocdn.com") -> "Vimeo Creator"
             h.contains("archive.org") -> "Internet Archive"
             h.contains("wikimedia.org") -> "Wikimedia Commons"

@@ -33,7 +33,9 @@ import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.VideoLibrary
@@ -101,6 +103,9 @@ fun MyDownloadsScreen(
     onCategorySelected: (MediaCategoryFilter) -> Unit,
     onSortSelected: (LibrarySortOption) -> Unit,
     onOpenActiveDownload: (Long) -> Unit,
+    onPauseDownload: (Long) -> Unit,
+    onResumeDownload: (Long) -> Unit,
+    onCancelDownload: (Long) -> Unit,
     onOpenVideo: (DownloadEntity) -> Unit,
     onShareVideo: (DownloadEntity) -> Unit,
     onDeleteVideo: (Long) -> Unit,
@@ -297,18 +302,33 @@ fun MyDownloadsScreen(
                     }
                 }
 
-                // Active Transfer Banner (tap to view live Downloading... screen)
+                // Active & Queued Transfers (shows every running, paused, or failed download)
                 if (activeQueue.isNotEmpty()) {
-                    item(key = "active_transfer_banner") {
-                        val current = activeQueue.first()
+                    item(key = "active_queue_header") {
+                        Text(
+                            text = "Active & Queue (${activeQueue.size})",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = ext.cyanAccent,
+                            modifier = Modifier.padding(top = 4.dp)
+                        )
+                    }
+                    items(activeQueue, key = { "active_${it.id}" }) { current ->
+                        val status = current.downloadStatus
+                        val isError = status == DownloadStatus.FAILED
+                        val borderColor = when (status) {
+                            DownloadStatus.FAILED -> ext.danger.copy(alpha = 0.65f)
+                            DownloadStatus.PAUSED -> MaterialTheme.colorScheme.outline
+                            else -> NeonCyan.copy(alpha = 0.65f)
+                        }
                         Surface(
                             onClick = { onOpenActiveDownload(current.id) },
                             shape = RoundedCornerShape(18.dp),
                             color = MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(1.2.dp, NeonCyan.copy(alpha = 0.65f)),
+                            border = BorderStroke(1.2.dp, borderColor),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .testTag("active_transfer_banner")
+                                .testTag("active_transfer_card_${current.id}")
                         ) {
                             Column(modifier = Modifier.padding(14.dp)) {
                                 Row(
@@ -324,36 +344,102 @@ fun MyDownloadsScreen(
                                         Icon(
                                             imageVector = Icons.Rounded.Download,
                                             contentDescription = null,
-                                            tint = NeonCyan,
+                                            tint = if (isError) ext.danger else NeonCyan,
                                             modifier = Modifier.size(20.dp)
                                         )
-                                        Text(
-                                            text = current.title,
-                                            style = MaterialTheme.typography.titleSmall,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = current.displayFileName,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            val subtitle = when {
+                                                isError && !current.errorMessage.isNullOrBlank() -> current.errorMessage
+                                                status == DownloadStatus.DOWNLOADING && current.totalBytes > 0L -> {
+                                                    val speedPart = if (current.speedBytesPerSec > 0L) {
+                                                        " • ${ShareUtils.formatSpeed(current.speedBytesPerSec)}"
+                                                    } else ""
+                                                    "${ShareUtils.formatBytes(current.downloadedBytes)} / ${ShareUtils.formatBytes(current.totalBytes)}$speedPart"
+                                                }
+                                                status == DownloadStatus.DOWNLOADING -> {
+                                                    val speedPart = if (current.speedBytesPerSec > 0L) {
+                                                        " • ${ShareUtils.formatSpeed(current.speedBytesPerSec)}"
+                                                    } else ""
+                                                    "${ShareUtils.formatBytes(current.downloadedBytes)}$speedPart"
+                                                }
+                                                status == DownloadStatus.PAUSED && current.totalBytes > 0L ->
+                                                    "Paused • ${ShareUtils.formatBytes(current.downloadedBytes)} / ${ShareUtils.formatBytes(current.totalBytes)}"
+                                                else -> status.label
+                                            }
+                                            Text(
+                                                text = subtitle,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = if (isError) ext.danger else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
                                     }
-                                    Text(
-                                        text = when (current.downloadStatus) {
-                                            DownloadStatus.DOWNLOADING -> "${(current.progressFraction * 100).toInt()}%"
-                                            else -> current.downloadStatus.label
-                                        },
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = NeonCyan,
-                                        fontWeight = FontWeight.Bold
-                                    )
+
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        if (status == DownloadStatus.DOWNLOADING && current.supportsRangeResume) {
+                                            IconButton(
+                                                onClick = { onPauseDownload(current.id) },
+                                                modifier = Modifier.testTag("queue_pause_${current.id}")
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Pause,
+                                                    contentDescription = "Pause download",
+                                                    tint = NeonCyan
+                                                )
+                                            }
+                                        } else if (status == DownloadStatus.PAUSED || status == DownloadStatus.FAILED) {
+                                            IconButton(
+                                                onClick = { onResumeDownload(current.id) },
+                                                modifier = Modifier.testTag("queue_resume_${current.id}")
+                                            ) {
+                                                Icon(
+                                                    imageVector = if (status == DownloadStatus.FAILED) Icons.Rounded.Refresh else Icons.Rounded.PlayArrow,
+                                                    contentDescription = if (status == DownloadStatus.FAILED) "Retry download" else "Resume download",
+                                                    tint = NeonCyan
+                                                )
+                                            }
+                                        }
+                                        IconButton(
+                                            onClick = { onCancelDownload(current.id) },
+                                            modifier = Modifier.testTag("queue_cancel_${current.id}")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Close,
+                                                contentDescription = "Cancel download",
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
                                 }
                                 Spacer(Modifier.height(8.dp))
-                                LinearProgressIndicator(
-                                    progress = { current.progressFraction },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(5.dp)
-                                        .clip(RoundedCornerShape(50)),
-                                    color = NeonCyan,
-                                    trackColor = MaterialTheme.colorScheme.surfaceVariant
-                                )
+                                if (status == DownloadStatus.ANALYZING || (status == DownloadStatus.DOWNLOADING && current.totalBytes <= 0L)) {
+                                    LinearProgressIndicator(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(5.dp)
+                                            .clip(RoundedCornerShape(50)),
+                                        color = NeonCyan,
+                                        trackColor = MaterialTheme.colorScheme.surfaceVariant
+                                    )
+                                } else {
+                                    LinearProgressIndicator(
+                                        progress = { current.progressFraction },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(5.dp)
+                                            .clip(RoundedCornerShape(50)),
+                                        color = if (isError) ext.danger else NeonCyan,
+                                        trackColor = MaterialTheme.colorScheme.surfaceVariant
+                                    )
+                                }
                             }
                         }
                     }

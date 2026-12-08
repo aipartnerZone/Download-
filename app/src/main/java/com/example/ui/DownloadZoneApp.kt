@@ -296,7 +296,12 @@ fun DownloadZoneApp(
                                 onNavigateToDownloads = { navigateTab(navController, NavRoutes.DOWNLOADS) },
                                 onNavigateToSettings = { navigateTab(navController, NavRoutes.SETTINGS) },
                                 onOpenVideo = openVideo,
-                                onShareVideo = shareVideo
+                                onShareVideo = shareVideo,
+                                onClipboardEmpty = {
+                                    coroutineScope.launch {
+                                        snackbarHostState.showSnackbar("Clipboard is empty — copy a direct MP4 or WebM video link first.")
+                                    }
+                                }
                             )
                         }
 
@@ -386,6 +391,9 @@ fun DownloadZoneApp(
                                     viewModel.focusDownload(id)
                                     navController.navigate(NavRoutes.DOWNLOADING) { launchSingleTop = true }
                                 },
+                                onPauseDownload = viewModel::pauseDownload,
+                                onResumeDownload = viewModel::resumeDownload,
+                                onCancelDownload = viewModel::cancelDownload,
                                 onOpenVideo = openVideo,
                                 onShareVideo = shareVideo,
                                 onDeleteVideo = viewModel::deleteDownload,

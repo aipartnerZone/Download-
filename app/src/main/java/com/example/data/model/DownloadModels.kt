@@ -54,6 +54,14 @@ object VerifiedOpenSamples {
             qualityHint = "MP4 Direct"
         ),
         SampleVideoSource(
+            id = "mdn_flower_webm",
+            title = "flower.webm (MDN CC0 WebM)",
+            platform = "MDN Open Media",
+            url = "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.webm",
+            licenseNote = "CC0 Public Domain · Direct WebM (~590 KB)",
+            qualityHint = "WebM Direct"
+        ),
+        SampleVideoSource(
             id = "for_bigger_blazes",
             title = "For Bigger Blazes (Open Sample)",
             platform = "Open Media",
